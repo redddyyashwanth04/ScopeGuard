@@ -216,7 +216,7 @@ Only the request that moves the record out of `pending` gets a document back. In
 ### 1. Install dependencies
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/scopeguard.git
+git clone https://github.com/redddyyashwanth04/ScopeGuard.git
 cd scopeguard
 npm install
 ```
@@ -340,7 +340,7 @@ The backend integration suite runs against an isolated real MongoDB process thro
 2. **Duplicate decisions:** Approval is designed around a conditional atomic update rather than a read-then-write check. The race regression test fires approve and decline concurrently and verifies that only one outcome is stored and counted.
 3. **Dependency advisory:** The initial Mongoose 8 line and the original test database runner pulled MongoDB driver versions affected by published advisories. They were upgraded to patched major versions, deprecated Mongoose update options were removed, and all suites were rerun. The final `npm audit` reports zero vulnerabilities across production and development dependencies.
 
-No known critical application bug remains in the tested MVP scope.
+The existing suites pass, but Code0’s later authorization review identified concurrency gaps that those tests do not cover. Those findings were verified against the current implementation during documentation review and are listed honestly under [Known limitations and next steps](#known-limitations-and-next-steps); they were not silently presented as fixed.
 
 ## API overview
 
@@ -433,24 +433,26 @@ Do not put a database URI or JWT secret into the repository. A free host may sle
 
 Before sending the application to Frigga, replace these two placeholders:
 
-- **Public repository:** `https://github.com/YOUR_USERNAME/scopeguard`
+- **Public repository:** `https://github.com/redddyyashwanth04/ScopeGuard`
 - **Live demonstration:** `https://YOUR-DEPLOYED-APP.example`
 
 The repository should be checked in a logged-out browser.
 
 ## AI development experience — Code0
 
-The employer requires three to five development activities completed with the **Code0 VS Code extension**, including how it helped, what was independently verified and the final outcome.
+I used the **Code0 VS Code extension** as a reviewer and reasoning partner in five real sessions. Code0 inspected the repository, explained behavior, traced races and proposed follow-up work. These conversations were review-oriented: **Code0 did not directly edit repository files in these sessions**, and no Code0-generated code is claimed. Its findings were checked against the current source and test suites before being recorded.
 
-The working record is [docs/code0-development-log.md](docs/code0-development-log.md). It contains five concrete ScopeGuard activities with prompts, relevant files, verification commands and evidence fields. Complete those fields from the actual Code0 sessions inside VS Code before submitting. Do not record assistance from other tools as Code0 usage, and do not invent suggestions or outcomes.
+The detailed record, including the actual prompts, findings, my decisions and verification, is in [docs/code0-development-log.md](docs/code0-development-log.md).
 
-A defensible final README section should contain three to five concise activity summaries in this form:
+| # | Development activity | How Code0 helped | What I independently verified | Final outcome |
+|---:|---|---|---|---|
+| 1 | Understand the project and local startup | Mapped the React/Express/MongoDB architecture, explained the agreement workflow and identified the missing database service and `.env` as startup blockers | Checked its explanation against `README.md`, package scripts and environment configuration; reran the application test suites during documentation review | Clarified the intended development and production startup paths. Code0 could not complete the launch inside its sandbox because Docker access was blocked; no repository files were changed. |
+| 2 | Review authorization and state transitions | Found no direct cross-owner IDOR in normal sequential checks, but identified a high-risk pending-edit/approval race, archive and link-revocation fencing gaps, concurrent share-operation races and the development JWT fallback risk | Located the pre-check-then-write code in `change.service.js` and `project.service.js`, confirmed the fallback in `env.js`, and checked the existing integration-test coverage. The backend suite passes 14 tests, but those races are not covered. | Accepted the findings as valid unresolved engineering risks and documented them under Known limitations. No production code was changed in the Code0 session. |
+| 3 | Trace two competing client decisions | Explained why the conditional `findOneAndUpdate({ status: "pending" })` lets only one approve/decline win and why derived totals cannot count it twice. It also identified remaining audit, revocation, edit and durability edge cases. | Inspected the atomic filter in `portal.service.js` and the concurrent approval/decline test in `workflow.test.js`; reran `npm test`. | Confirmed the specific decision-versus-decision protection. The surrounding concurrency gaps remain documented follow-ups. No files were changed. |
+| 4 | Review accessibility and state handling in the React client decision panel | Proposed request-specific accessible control names, an audible busy status, disabling the note while submitting, a synchronous in-flight guard, better full-page/refetch error handling, revised-total announcements, corrected mobile focus order and portal component tests | Inspected `PortalPage.jsx`, `AgreementMetrics.jsx`, `styles.css` and the frontend tests; reran `npm test`. Existing tests cover conversion and agreement metrics but do not include a `PortalPage` component test. | Produced a prioritized component backlog with user impact. No frontend files were edited in the Code0 session. |
+| 5 | Identify the most valuable maintainability or test improvement | Compared several possible refactors and recommended closing the ownership-isolation integration-test gap instead of a low-value UI extraction | Checked the existing stranger test in `workflow.test.js`: it covers listing/reading, creating changes and archiving, but not draft baseline edits, share operations, change listing, pending edits or withdrawal. The passing suite therefore does not prove those denied paths. | Accepting the recommendation as a future regression test, not as implemented work. No test or source file was edited in the Code0 session. |
 
-| Activity | How Code0 helped | Independent verification | Outcome |
-|---|---|---|---|
-| Example: concurrency review | Traced two decisions arriving at once and suggested the conditional status transition | Reproduced with two parallel API calls; inspected final status and audit count; ran backend suite | One decision persisted; revised total changed exactly once |
-
-Replace the example with real activities and results. Screenshots or links to the relevant Code0 sessions can be stored under `docs/code0/` if the tool permits sharing them.
+Code0’s most useful contribution was finding problems that the happy-path implementation and existing tests did not expose. The review outcomes distinguish what is already protected—such as one-winner approve/decline behavior—from what remains a documented limitation.
 
 ## Known limitations and next steps
 
@@ -464,6 +466,12 @@ Replace the example with real activities and results. Screenshots or links to th
 - **Client note visibility.** Decision notes are visible to both sides and included in the portal. Private freelancer-only notes are intentionally excluded.
 - **Audit retention.** The API currently returns the 50 most recent activity events. Production systems should add pagination and tamper-evident retention.
 - **Decision and audit are separate writes.** The conditional decision update is atomic, but recording its audit event is a following insert rather than a multi-document transaction. A very rare database failure between those writes could leave the decision recorded without its audit row. A replica-set transaction would close that gap for stricter environments.
+- **Unresolved race: pending edit versus client approval.** `updateChange` checks that a request is pending and later calls `change.save()` without carrying `status: "pending"` into the write predicate. Code0 identified a sequence in which an approval wins first but an in-flight edit then changes the now-approved title or amounts. The atomic decision test does not cover this edit/decision race. The fix should use a conditional write across the change and parent-project state, with a concurrent regression test.
+- **Unresolved race: archive or link revocation versus in-flight mutations.** Project/token state is read before later writes. An in-flight change creation, edit, withdrawal or portal decision may therefore commit after the project is archived or its link is disabled or rotated. The current tests cover only sequential archive/revocation checks.
+- **Unresolved race: concurrent share operations.** Share helpers validate state in a separate read and then call `updateShare`, whose write filter includes only the project and owner. Concurrent enable/enable, enable/archive, rotate/disable or rotate/archive operations can overwrite newer lifecycle state. Conditional filters or optimistic versioning are needed.
+- **Known development-secret fallback.** Production refuses to start without `JWT_SECRET`, but development mode falls back to a public local secret. That is acceptable only on an isolated developer machine. A safer configuration would require an explicit secret in every environment.
+- **Portal accessibility and recovery follow-ups.** Code0’s component review identified generic labels when several requests are pending, no synchronous pre-render submission guard, a background refetch error that can replace already-successful portal data, missing confirmation of the new total in the success announcement, mobile action order that differs from DOM order, and no `PortalPage` component test. These are documented recommendations rather than completed edits.
+- **Ownership regression-test gap.** Existing integration coverage checks a stranger against project listing/reading, change creation and archive, but does not explicitly test denied draft-baseline edits, share lifecycle operations, change listing, pending edits or withdrawal. Adding an owner-isolation test that also asserts persisted state remains a priority.
 - **Public demo state is mutable.** Anyone using the documented demo credentials can change that account. Reseed the demonstration before recording a final walkthrough.
 - **Single-process deployment target.** The architecture suits one managed Node service and an Atlas database. It does not include queues, microservices or horizontal coordination because the MVP does not need them.
 
@@ -474,7 +482,7 @@ Replace the example with real activities and results. Screenshots or links to th
 - [ ] Confirm the public repository contains no `.env`, connection string, JWT secret or real client data.
 - [ ] Test the deployed demo account and both private portal links.
 - [ ] Run `npm test` and `npm run test:e2e`.
-- [ ] Complete three to five genuine Code0 entries in the development log and summarize them above.
+- [x] Complete five genuine Code0 review entries in the development log and summarize them above.
 - [ ] Replace the repository and demonstration placeholders in this README.
 - [ ] Review the screenshots or record a short replacement walkthrough after deployment.
 - [ ] Be ready to explain any file, the agreement invariant, owner scoping, share-token hashing, the atomic decision update and the test evidence.
