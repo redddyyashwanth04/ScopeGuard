@@ -413,30 +413,14 @@ These routes are authorized only by the high-entropy token in the URL. Only a SH
 - The original baseline is immutable after sharing; client decisions are one-way state transitions.
 - Secrets belong in environment variables; `.env` files are ignored.
 
-## Deployment
 
-The included [`render.yaml`](render.yaml) describes a single Node web service. MongoDB runs separately on MongoDB Atlas.
-
-1. Create an Atlas cluster, database user and connection string. Allow connections from the hosting service.
-2. Push this repository to GitHub.
-3. Create a Render Blueprint or Web Service from the repository. Use:
-   - Build command: `npm install && npm run build`
-   - Start command: `npm start`
-   - Health check: `/api/health`
-4. Set `MONGO_URI`, a generated `JWT_SECRET`, and `CLIENT_URL` to the final HTTPS application URL. Keep `NODE_ENV=production` and `COOKIE_SECURE=true`.
-5. Run `npm run seed` once from a trusted machine with `MONGO_URI` pointing at the Atlas database, or create an account through the deployed UI.
-6. Open the deployed URL in an incognito window, sign in with the demo account and verify the Northstar portal link uses the deployed HTTPS origin.
-
-Do not put a database URI or JWT secret into the repository. A free host may sleep after inactivity, so allow time for the first request.
 
 ### Submission links
 
-Before sending the application to Frigga, replace these two placeholders:
+
 
 - **Public repository:** `https://github.com/redddyyashwanth04/ScopeGuard`
-- **Live demonstration:** `https://YOUR-DEPLOYED-APP.example`
 
-The repository should be checked in a logged-out browser.
 
 ## AI development experience — Code0
 
@@ -475,15 +459,3 @@ Code0’s most useful contribution was finding problems that the happy-path impl
 - **Public demo state is mutable.** Anyone using the documented demo credentials can change that account. Reseed the demonstration before recording a final walkthrough.
 - **Single-process deployment target.** The architecture suits one managed Node service and an Atlas database. It does not include queues, microservices or horizontal coordination because the MVP does not need them.
 
-## Submission checklist
-
-- [ ] Push the project to a **public** GitHub repository.
-- [ ] Deploy the production build and add the live URL to this README.
-- [ ] Confirm the public repository contains no `.env`, connection string, JWT secret or real client data.
-- [ ] Test the deployed demo account and both private portal links.
-- [ ] Run `npm test` and `npm run test:e2e`.
-- [x] Complete five genuine Code0 review entries in the development log and summarize them above.
-- [ ] Replace the repository and demonstration placeholders in this README.
-- [ ] Review the screenshots or record a short replacement walkthrough after deployment.
-- [ ] Be ready to explain any file, the agreement invariant, owner scoping, share-token hashing, the atomic decision update and the test evidence.
-- [ ] Submit the public repository and live demonstration links before the 72-hour deadline.
